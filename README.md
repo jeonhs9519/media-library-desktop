@@ -51,7 +51,9 @@ npm run test:e2e
 
 - [문서 인덱스](docs/README.md): 문서별 역할과 읽기 순서
 - [현재 상태](docs/current-status.md): 완료 범위·기능·최신 검증
-- [다음 작업](docs/next-task.md): 별도 요청 시 Tauri 준비 순서
+- [다음 작업](docs/next-task.md): 상세보기 파일 다시 연결 개선, 미디어 라이브러리 확장 착수 순서, 별도 Tauri 준비
+- [확장 계획](docs/media-library-expansion.md): 폴더·혼합 미디어·그룹·썸네일 편집 등의 합의 명세와 미완료 체크리스트
+- [제품화 방향](docs/productization.md) · [로컬 연동 설계](docs/local-media-architecture.md) · [제품군 로드맵](docs/roadmap.md#제품군-개발-로드맵)
 - [구조](docs/architecture.md): 모듈 경계·DB·IPC·화면 구성
 - [실행 안내](docs/setup.md): 개발·테스트·데이터·오류 대응
 - [릴리즈 안내](docs/release-ci.md): 패키징·CI·배포

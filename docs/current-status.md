@@ -1,14 +1,14 @@
 # Current Status
 
-Last updated: 2026-10-06
+Last updated: 2026-12-07
 
 이 문서는 현재 소스의 구현 상태를 기록합니다. `package.json` 버전은 `0.2.1`이며, 과거 DB 가져오기의 프로필 복원과 데이터 호환 처리를 개선했습니다. 이번 버전의 변경은 [v0.2.1 릴리즈 노트](release-notes/v0.2.1.md), 작업 이력은 [Changelog](changelog.md)에서 확인합니다. Windows ZIP 빌드·업로드 상태는 해당 태그의 GitHub Actions에서 확인합니다.
 
 ## 완료 범위
 
 - 기존 Electron 기능 개선, 테스트 보강, 구조 안정화와 문서 안정화를 완료했습니다.
-- 합의한 Electron 작업 범위에서 다음 개발 작업으로 남겨 둔 항목은 없습니다.
-- Tauri + Rust + Svelte 재구축은 별도 요청으로 착수할 후속 범위입니다. 준비 문서와 신규 프로젝트는 아직 작성·생성하지 않았습니다.
+- 기존 Electron 개선 범위는 완료했으며, 이후 합의한 [미디어 라이브러리 확장](media-library-expansion.md)은 요구사항·체크리스트 문서화만 완료했습니다. 폴더·혼합 미디어·그룹·새 뷰어·썸네일 자르기 등은 구현 미착수입니다.
+- [제품화 방향](productization.md)과 [로컬 연동 설계](local-media-architecture.md)를 문서화했습니다. Tauri 재구축의 상세 소스 분석·이관 계획, 내장 API 서버, 모바일·TV 앱과 macOS 중심 개발 환경 전환은 미착수입니다.
 - 플레이리스트 복제·내보내기는 구현 범위와 후속 후보에서 제외합니다.
 
 ## 라이브러리와 항목 관리
@@ -98,4 +98,5 @@ Last updated: 2026-10-06
 ## 데이터 위치와 후속 범위
 
 - 개발 앱은 프로젝트 루트, 배포 앱은 실행 파일 폴더의 `media-library.db`와 `.data/`를 사용합니다. 백업·이동은 앱을 종료한 뒤 함께 수행합니다.
-- 현재 소스는 Electron 기준 구현체입니다. 재구축 준비·착수 순서는 [Next Task](next-task.md)와 [Backlog](backlog.md)에서 관리합니다.
+- 현재 소스는 Electron 기준 구현체입니다. 새 확장과 별도 Tauri 준비의 착수 순서는 [Next Task](next-task.md)와 [Backlog](backlog.md)에서 관리합니다.
+- 2026-10-07 HEIC·RAW 사전 측정은 [별도 성능 기록](media-decoder-performance.md)에 보존합니다. 앱 통합 검증과 구분하며 위 최신 구현 검증의 날짜·건수를 갱신하지 않습니다.
