@@ -1,5 +1,5 @@
 import { expect, test, _electron, type ElectronApplication, type Page } from '@playwright/test'
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import JSZip from 'jszip'
 import sharp from 'sharp'
 import { tmpdir } from 'node:os'
@@ -415,6 +415,115 @@ test.describe('profile and data flows', () => {
     expect(await call(page, 'thumbnail', 'get', item.id)).toBe(saved)
   })
 
+  test('stages a detail file relink until save and confirms only changed file names', async () => {
+    await page.getByRole('button', { name: '선택한 프로필로 시작' }).click()
+    const nextFolder = path.join(directory, 'relocated')
+    await mkdir(nextFolder)
+    const original = path.join(directory, 'Book.pdf')
+    const moved = path.join(nextFolder, 'Book.pdf')
+    const renamed = path.join(nextFolder, 'Book.cbz')
+    const occupied = path.join(nextFolder, 'Occupied.cbz')
+    for (const file of [original, moved, renamed, occupied]) await writeFile(file, '')
+    const item = await call<any>(page, 'items', 'add', {
+      filePath: directory, fileName: 'Book', fileExtension: 'pdf', title: 'Relink test', author: 'Original Author',
+    })
+    const other = await call<any>(page, 'items', 'add', {
+      filePath: nextFolder, fileName: 'Occupied', fileExtension: 'cbz', title: 'Occupied item',
+    })
+    await call(page, 'reviews', 'upsert', item.id, 4, 'Keep this review')
+    await page.reload()
+    await page.locator('.library-card').filter({ hasText: 'Relink test' }).click()
+    const detail = page.getByRole('dialog').first()
+    const pathField = detail.getByRole('textbox', { name: '파일', exact: true })
+    await expect(detail.getByText(original, { exact: true })).toBeVisible()
+    await expect(pathField).toHaveCount(0)
+    await detail.getByRole('button', { name: '수정', exact: true }).click()
+    await expect(pathField).toHaveValue(original)
+    await expect(pathField).toHaveAttribute('readonly', '')
+    await pathField.evaluate((el: HTMLTextAreaElement) => {
+      el.focus()
+      el.setSelectionRange(el.value.length - 'Book.pdf'.length, el.value.length)
+    })
+    await page.keyboard.press('ControlOrMeta+C')
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Book.pdf')
+
+    const relink = detail.getByRole('button', { name: '파일 다시 연결', exact: true })
+    const confirm = page.getByRole('dialog', { name: '파일명 변경 확인', exact: true })
+    const pick = async (target?: string) => {
+      await app.evaluate(({ dialog }, target) => {
+        dialog.showOpenDialog = async (options) => {
+          if (options.properties?.includes('multiSelections')) throw new Error('Expected single-file selection')
+          return { canceled: !target, filePaths: target ? [target] : [] }
+        }
+      }, target)
+      await relink.click()
+    }
+
+    await pick()
+    await expect(relink).toBeEnabled()
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await expect(pathField).toHaveValue(original)
+
+    await pick(moved)
+    await expect(pathField).toHaveValue(moved)
+    await expect(confirm).toHaveCount(0)
+    expect((await call<any>(page, 'items', 'getById', item.id)).filePath).toBe(directory)
+    await detail.getByRole('button', { name: '취소', exact: true }).click()
+    await expect(detail.getByText(original, { exact: true })).toBeVisible()
+    await detail.getByRole('button', { name: '수정', exact: true }).click()
+    await expect(pathField).toHaveValue(original)
+    await pick(moved)
+    await expect(pathField).toHaveValue(moved)
+
+    // Same stem, different extension: a change of file name still requires consent.
+    await pick(renamed)
+    await expect(confirm).toBeVisible()
+    await expect(confirm.locator('dt')).toHaveText(['기존 파일명', '선택한 파일명'])
+    await expect(confirm.locator('dd')).toHaveText(['Book.pdf', 'Book.cbz'])
+    expect((await call<any>(page, 'items', 'getById', item.id)).fileExtension).toBe('pdf')
+    await confirm.getByRole('button', { name: '취소', exact: true }).click()
+    await expect(pathField).toHaveValue(moved)
+    await expect(confirm).toHaveCount(0)
+
+    await pick(occupied)
+    await expect(confirm.locator('dd')).toHaveText(['Book.pdf', 'Occupied.cbz'])
+    await confirm.getByRole('button', { name: '확인', exact: true }).click()
+    const duplicate = page.getByRole('dialog', { name: '경로 변경 실패', exact: true })
+    await expect(duplicate).toContainText('Occupied item')
+    await duplicate.getByRole('button', { name: '확인', exact: true }).click()
+    await expect(pathField).toHaveValue(moved)
+    expect(await call<any>(page, 'items', 'getById', other.id)).toMatchObject({ filePath: nextFolder, fileName: 'Occupied' })
+
+    await pick(renamed)
+    await confirm.getByRole('button', { name: '확인', exact: true }).click()
+    await expect(pathField).toHaveValue(renamed)
+    expect(await call<any>(page, 'items', 'getById', item.id)).toMatchObject({ filePath: directory, fileExtension: 'pdf' })
+    await detail.getByRole('button', { name: '닫기', exact: true }).click()
+    await page.locator('.library-card').filter({ hasText: 'Relink test' }).click()
+    await expect(detail.getByText(original, { exact: true })).toBeVisible()
+    await detail.getByRole('button', { name: '수정', exact: true }).click()
+    await pick(renamed)
+    await confirm.getByRole('button', { name: '확인', exact: true }).click()
+    await expect(pathField).toHaveValue(renamed)
+
+    const lateDuplicate = await call<any>(page, 'items', 'add', {
+      filePath: nextFolder, fileName: 'Book', fileExtension: 'cbz', title: 'Late duplicate',
+    })
+    await detail.getByRole('textbox', { name: '작성자', exact: true }).fill('Updated Author')
+    await detail.getByRole('button', { name: '저장', exact: true }).click()
+    await expect(duplicate).toContainText('Late duplicate')
+    expect(await call<any>(page, 'items', 'getById', item.id)).toMatchObject({ filePath: directory, author: 'Original Author' })
+    await duplicate.getByRole('button', { name: '확인', exact: true }).click()
+    await call(page, 'items', 'delete', lateDuplicate.id)
+
+    await detail.getByRole('button', { name: '저장', exact: true }).click()
+    await expect(detail.getByText(renamed, { exact: true })).toBeVisible()
+    expect(await call<any>(page, 'items', 'getById', item.id)).toMatchObject({
+      filePath: nextFolder, fileName: 'Book', fileExtension: 'cbz', author: 'Updated Author',
+      review: { rating: 4, comment: 'Keep this review' },
+    })
+  })
+
   test('trims saved text, persists blank optional fields and rejects blank required names', async () => {
     await page.getByRole('button', { name: '선택한 프로필로 시작' }).click()
     const item = await call<any>(page, 'items', 'add', { filePath: directory, fileName: 'text-input', fileExtension: 'pdf' })
@@ -425,14 +534,14 @@ test.describe('profile and data flows', () => {
     await detail.getByRole('textbox', { name: '제목', exact: true }).fill('  Title  text  ')
     await detail.getByRole('textbox', { name: '작성자', exact: true }).fill('  Author  ')
     await detail.getByRole('textbox', { name: '출처 URL', exact: true }).fill('  https://example.com/  ')
-    await detail.locator('textarea').fill('\n  First line\n  second line \n')
+    await detail.locator('textarea:not([readonly])').fill('\n  First line\n  second line \n')
     await detail.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(async () => (await call<any>(page, 'items', 'getById', item.id)).title).toBe('Title  text')
     expect(await call<any>(page, 'items', 'getById', item.id)).toMatchObject({ author: 'Author', sourceUrl: 'https://example.com/', memo: 'First line\n  second line' })
     await detail.getByRole('button', { name: '수정', exact: true }).click()
     await expect(detail.getByRole('textbox', { name: '제목', exact: true })).toHaveValue('Title  text')
     for (const name of ['제목', '작성자', '출처 URL']) await detail.getByRole('textbox', { name, exact: true }).fill('   ')
-    await detail.locator('textarea').fill(' \n\t ')
+    await detail.locator('textarea:not([readonly])').fill(' \n\t ')
     await detail.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(async () => (await call<any>(page, 'items', 'getById', item.id)).title).toBe('')
     await detail.getByRole('button', { name: '리뷰 추가', exact: true }).click()

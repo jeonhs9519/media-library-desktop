@@ -12,85 +12,61 @@ import {
   type DB,
 } from './utils'
 
+export function relinkItem(
+  db: DB,
+  id: number,
+  newFilePath: string,
+  options: { preview?: boolean; fields?: Partial<typeof items.$inferInsert> } = {},
+) {
+  const activeProfileId = getActiveProfileId()
+  const parsed = path.parse(newFilePath)
+  const ext = parsed.ext.slice(1)
+
+  const findDuplicate = () => db.select({
+    id: items.id,
+    title: items.title,
+    filePath: items.filePath,
+    fileName: items.fileName,
+    fileExtension: items.fileExtension,
+  })
+    .from(items)
+    .where(and(
+      ne(items.id, id),
+      eq(items.profileId, activeProfileId),
+      eq(items.filePath, parsed.dir),
+      eq(items.fileName, parsed.name),
+      eq(items.fileExtension, ext),
+    ))
+    .get()
+
+  const duplicate = findDuplicate()
+  if (duplicate) {
+    return { ok: false, reason: 'duplicate', targetPath: newFilePath, duplicate }
+  }
+  if (options.preview) return { ok: true }
+
+  try {
+    const item = db.update(items).set({
+      ...options.fields,
+      filePath: parsed.dir,
+      fileName: parsed.name,
+      fileExtension: ext,
+      containerType: detectContainerType(ext),
+      updatedAt: Date.now(),
+    }).where(and(eq(items.id, id), eq(items.profileId, activeProfileId))).returning().get()
+    return item ? { ok: true, item } : { ok: false, reason: 'error', message: 'Item not found' }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (message.toLowerCase().includes('unique')) {
+      return { ok: false, reason: 'duplicate', targetPath: newFilePath, duplicate: findDuplicate() ?? null }
+    }
+    return { ok: false, reason: 'error', message }
+  }
+}
+
 export function registerItemRelinkIPC(db: DB) {
-  ipcMain.handle('items:relink', async (_event, { id, newFilePath }: { id: number; newFilePath: string }) => {
-    const now = Date.now()
-    const activeProfileId = getActiveProfileId()
-    const parsed = path.parse(newFilePath)
-    const ext = parsed.ext.replace('.', '')
-
-    const duplicate = db.select({
-      id: items.id,
-      title: items.title,
-      filePath: items.filePath,
-      fileName: items.fileName,
-      fileExtension: items.fileExtension,
-    })
-      .from(items)
-      .where(and(
-        ne(items.id, id),
-        eq(items.profileId, activeProfileId),
-        eq(items.filePath, parsed.dir),
-        eq(items.fileName, parsed.name),
-        eq(items.fileExtension, ext),
-      ))
-      .get()
-
-    if (duplicate) {
-      return {
-        ok: false,
-        reason: 'duplicate',
-        targetPath: newFilePath,
-        duplicate,
-      }
-    }
-
-    try {
-      db.update(items).set({
-        filePath: parsed.dir,
-        fileName: parsed.name,
-        fileExtension: ext,
-        containerType: detectContainerType(ext),
-        updatedAt: now,
-      }).where(and(eq(items.id, id), eq(items.profileId, activeProfileId))).run()
-    } catch (error: any) {
-      const message = String(error?.message || '')
-      if (message.toLowerCase().includes('unique')) {
-        const racedDuplicate = db.select({
-          id: items.id,
-          title: items.title,
-          filePath: items.filePath,
-          fileName: items.fileName,
-          fileExtension: items.fileExtension,
-        })
-          .from(items)
-          .where(and(
-            ne(items.id, id),
-            eq(items.profileId, activeProfileId),
-            eq(items.filePath, parsed.dir),
-            eq(items.fileName, parsed.name),
-            eq(items.fileExtension, ext),
-          ))
-          .get()
-
-        return {
-          ok: false,
-          reason: 'duplicate',
-          targetPath: newFilePath,
-          duplicate: racedDuplicate || null,
-        }
-      }
-      return {
-        ok: false,
-        reason: 'error',
-        message,
-      }
-    }
-
-    return {
-      ok: true,
-      item: db.select().from(items).where(and(eq(items.id, id), eq(items.profileId, activeProfileId))).get(),
-    }
+  ipcMain.handle('items:relink', async (_event, { id, newFilePath, preview }: { id: number; newFilePath: string; preview?: boolean }) => {
+    return relinkItem(db, id, newFilePath, { preview })
   })
 
   ipcMain.handle('items:countByFolderPrefix', async (_event, { folderPath }: { folderPath: string }) => {

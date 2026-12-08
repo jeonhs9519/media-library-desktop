@@ -156,3 +156,6 @@ media-library.db-wal
 
 # Local HDT files
 *.hdt
+
+# Local patch files
+*.patch

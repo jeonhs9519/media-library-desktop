@@ -7,6 +7,7 @@ import { cleanupUnusedTags } from '../../services/tagMaintenance'
 import { getActiveProfileId } from '../../services/profileState'
 import { normalizeTitle, getDefaultContentType, detectContainerType } from '../../utils/titleNormalizer'
 import { generateThumbnailFromCbz } from '../../utils/thumbnail'
+import { relinkItem } from './relink'
 import type { DB } from './utils'
 
 export function registerItemCoreIPC(db: DB) {
@@ -223,7 +224,7 @@ export function registerItemCoreIPC(db: DB) {
     return result
   })
 
-  ipcMain.handle('items:update', async (_event, { id, ...fields }: { id: number; [key: string]: any }) => {
+  ipcMain.handle('items:update', async (_event, { id, newFilePath, ...fields }: { id: number; newFilePath?: string; [key: string]: any }) => {
     for (const key of ['title', 'author', 'memo', 'sourceUrl']) {
       if (typeof fields[key] === 'string') fields[key] = fields[key].trim()
     }
@@ -257,6 +258,8 @@ export function registerItemCoreIPC(db: DB) {
     if (fields.progress !== undefined && fields.progress >= 0.9) {
       fields.watched = 1
     }
+
+    if (newFilePath) return relinkItem(db, id, newFilePath, { fields })
 
     db.update(items)
       .set({ ...fields, updatedAt: now })

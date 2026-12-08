@@ -1,6 +1,6 @@
 # Architecture
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 ## 개요
 
@@ -191,9 +191,9 @@ Last updated: 2026-12-07
 - renderer/preload의 `api.items.*` 호출명은 유지하고, main 내부 책임만 세부 파일로 나눕니다.
 - `index.ts`: 아이템 IPC 등록 진입점
 - `core.ts`: 목록 조회, 상세 조회, 추가, 수정, 삭제, 중복 확인
-- `relink.ts`: 개별 relink, 폴더 prefix count, bulk relink
+- `relink.ts`: 개별 재연결의 중복 확인·적용, 폴더 prefix count, bulk relink
 - `imports.ts`: `.hdt` preview/apply. 미리보기 캐시에 준비한 `profileId`를 저장하고 다른 프로필에서 적용하면 폐기·거절합니다.
-- `relink.ts`는 개별·폴더 일괄 경로 변경 전 충돌을 검사하고 충돌 시 기존 항목·연결 데이터를 보존합니다.
+- 상세보기에서 파일을 선택하면 개별 재연결 가능 여부를 쓰기 없이 확인합니다. `items:update`는 저장 시 중복을 다시 검사하고, 경로와 기본 정보 변경을 한 번의 DB 갱신으로 반영합니다. 개별·폴더 일괄 변경에서 중복이 감지되면 기존 항목·연결을 보존합니다.
 - `metadata.ts`: 누락 메타데이터 보강과 상태 조회
 - `profileMove.ts`: 항목 프로필 이동/복사, 대상 프로필 조회
 - `utils.ts`: 경로 비교, full path 구성, HDT 보조 타입과 이미지 디코딩
@@ -295,8 +295,8 @@ Last updated: 2026-12-07
 - 상세 정보 본문과 뷰어 진입을 구성합니다. `components/ItemDetail/useItemDetail.ts`가 조회·편집 저장·태그·리뷰·삭제·relink 상태와 요청을 처리하며, 항목과 편집 폼은 명시적 타입을 사용합니다.
 - `useItemProfileTransfer.ts`는 대상 프로필 조회와 이동·복사를 관리하고, `ItemDetailDialogs.tsx`는 리뷰·relink 확인/오류·삭제 팝업을 공용 Modal로 표시합니다.
 - `formatters.ts`는 진행률과 OS별 표시 경로를 구성합니다. UI의 번역 함수 타입은 공용 `i18n/index.ts`의 `Translate`를 사용합니다.
-- 파일 경로 표시는 OS별 구분자로 정규화합니다. Windows는 `\`, 그 외 OS는 `/`를 사용합니다.
-- 파일 섹션 제목 오른쪽에는 `파일 위치 열기` 버튼을 표시하고 `api.file.showInFolder`로 연결합니다.
+- 저장된 파일 경로는 OS별 구분자로 표시합니다. 수정 모드에서는 읽기 전용 `textarea`에 편집 중 경로를 표시하고, 그 아래 왼쪽에 날짜 정보와 오른쪽에 `파일 다시 연결` 버튼을 배치합니다.
+- 상세보기 상단의 `외부에서 열기` 바로 오른쪽에 `파일 위치 열기` 폴더 아이콘을 표시합니다. 버튼은 화면에 표시된 경로를 `api.file.showInFolder`에 전달합니다.
 - 리뷰와 파일 사이에는 프로필 이동 항목이 있으며, 컨텍스트 메뉴와 같은 기준의 대상 프로필 select로 항목 이동/복사를 실행합니다.
 
 ### `src/renderer/src/components/Library/modals/SettingsModal.tsx`

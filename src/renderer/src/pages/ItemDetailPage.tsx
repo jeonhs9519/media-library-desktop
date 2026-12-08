@@ -8,7 +8,7 @@ import Dropdown from '../components/Dropdown'
 import PasteInput from '../components/PasteInput'
 import TagSearchInput from '../components/TagSearchInput'
 import Tooltip from '../components/Tooltip'
-import { PlaylistAddIcon, ShareIcon } from '../components/icons'
+import { FolderIcon, PlaylistAddIcon, ShareIcon } from '../components/icons'
 import { useI18n } from '../useI18n'
 import { getViewerPath } from '../components/Library/mediaLabels'
 import type { ItemDetailPageProps } from '../components/ItemDetail/types'
@@ -21,9 +21,9 @@ export default function ItemDetailPage({ itemId, onClose, onAddToPlaylist, onMov
   const navigate = useNavigate()
   const { tr } = useI18n()
   const detail = useItemDetail({ itemId, onClose, tr })
-  const { item, thumbnail, editing, setEditing, editForm, setEditForm, handleSave, handleDelete,
+  const { item, thumbnail, editing, handleToggleEditing, editForm, setEditForm, handleSave, handleDelete,
     usedTags, newTagName, setNewTagName, tagInputError, setTagInputError,
-    commitTagName, handleAddTag, handleRemoveTag, setReviewModal, setRelinkModal } = detail
+    commitTagName, handleAddTag, handleRemoveTag, setReviewModal, handleRelink, relinkBusy, draftFilePath } = detail
   const { profileMoveTargets, profileMoveTargetsLoading, profileTransferTargetId, setProfileTransferTargetId,
     profileTransferBusy, getProfileTransferOptionLabel, handleProfileMove, handleProfileCopy, canUseProfileTransfer
   } = useItemProfileTransfer({ itemId, item, onClose, onMoveToProfile, onCopyToProfile, tr })
@@ -33,6 +33,8 @@ export default function ItemDetailPage({ itemId, onClose, onAddToPlaylist, onMov
   }
 
   const fullPath = buildDisplayItemPath(item)
+  const displayFilePath = draftFilePath ?? fullPath
+  const fileMissing = !draftFilePath && item.fileExists === false
 
   const handleOpenViewer = () => {
     const state = { returnTo: `/items/${itemId}` }
@@ -98,12 +100,21 @@ export default function ItemDetailPage({ itemId, onClose, onAddToPlaylist, onMov
             >
               <ShareIcon size={18} />
             </button>
+            <button
+              className="btn-secondary detail-square-action"
+              title={tr('viewer.video.showInFolder')}
+              aria-label={tr('viewer.video.showInFolder')}
+              onClick={() => api.file.showInFolder(displayFilePath)}
+              disabled={fileMissing}
+            >
+              <FolderIcon size={18} />
+            </button>
           </div>
           <div className="detail-edit-actions">
-            <button className="btn-secondary" onClick={() => setEditing(!editing)}>
+            <button className="btn-secondary" disabled={relinkBusy} onClick={handleToggleEditing}>
               {editing ? tr('common.cancel') : tr('common.edit')}
             </button>
-            {editing && <button className="btn-primary" onClick={handleSave}>{tr('common.save')}</button>}
+            {editing && <button className="btn-primary" disabled={relinkBusy} onClick={handleSave}>{tr('common.save')}</button>}
             <button className="btn-danger" onClick={handleDelete}>{tr('common.delete')}</button>
           </div>
         </div>
@@ -332,30 +343,24 @@ export default function ItemDetailPage({ itemId, onClose, onAddToPlaylist, onMov
         </div>
 
         <div style={{ background: 'var(--bg-secondary)', borderRadius: 8, padding: 16, marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <h2 style={{ fontSize: 16 }}>{tr('detail.file')}</h2>
-            <button
-              className="btn-secondary"
-              disabled={item.fileExists === false}
-              onClick={() => api.file.showInFolder(fullPath)}
-            >
-              {tr('viewer.video.showInFolder')}
-            </button>
+          <h2 style={{ fontSize: 16, marginBottom: 12 }}>{tr('detail.file')}</h2>
+          <div style={{ fontSize: 13, color: fileMissing ? '#b94a57' : 'var(--text-secondary)', marginBottom: 8, overflowWrap: 'anywhere' }}>
+            {editing ? (
+              <textarea readOnly aria-label={tr('detail.file')} value={displayFilePath} rows={2} style={{ display: 'block', width: '100%', resize: 'vertical' }} />
+            ) : <span>{fullPath}</span>}
+            {fileMissing && <span> ({tr('detail.fileMissing')})</span>}
           </div>
-          <div style={{ fontSize: 13, color: item.fileExists === false ? '#b94a57' : 'var(--text-secondary)', marginBottom: 8, wordBreak: 'break-all' }}>
-            {fullPath} {item.fileExists === false && `(${tr('detail.fileMissing')})`}
-          </div>
-          {editing && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn-secondary" onClick={() => setRelinkModal(true)}>{tr('detail.relink')}</button>
-            </div>
-          )}
-          <div style={{ marginTop: 8, fontSize: 12, color: '#a0a0b0' }}>
-            <ul style={{ margin: 0, paddingLeft: 16, display: 'grid', gap: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: editing ? 'repeat(2, minmax(0, 1fr))' : '1fr', alignItems: 'start', gap: 8 }}>
+            <ul style={{ margin: 0, paddingLeft: 16, display: 'grid', gap: 4, fontSize: 12, color: '#a0a0b0', overflowWrap: 'anywhere' }}>
               <li>{tr('detail.infoAdded')}: {new Date(item.createdAt).toLocaleString()}</li>
               <li>{tr('detail.infoUpdated')}: {new Date(item.updatedAt).toLocaleString()}</li>
               {item.fileModifiedAt && <li>{tr('detail.fileModified')}: {new Date(item.fileModifiedAt).toLocaleString()}</li>}
             </ul>
+            {editing && (
+              <button className="btn-secondary" style={{ justifySelf: 'end' }} disabled={relinkBusy} onClick={handleRelink}>
+                {tr('detail.relink')}
+              </button>
+            )}
           </div>
         </div>
       </div>

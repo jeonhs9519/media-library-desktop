@@ -61,17 +61,28 @@ function getDisplayPathSeparator() {
   return /\bWin/i.test(navigator.platform) ? '\\' : '/'
 }
 
-function normalizeDisplayPath(input: string) {
-  return input.replace(/[\\/]+/g, getDisplayPathSeparator())
+export function getItemFileName(item: { fileName: string; fileExtension?: string }) {
+  return `${item.fileName}${item.fileExtension ? `.${item.fileExtension}` : ''}`
 }
 
-export function buildDisplayItemPath(item: {
-  filePath: string
-  fileName: string
-  fileExtension?: string
-}) {
-  const separator = getDisplayPathSeparator()
-  const normalizedDir = normalizeDisplayPath(item.filePath).replace(/[\\/]+$/, '')
-  const fileLabel = `${item.fileName}${item.fileExtension ? `.${item.fileExtension}` : ''}`
-  return `${normalizedDir}${separator}${fileLabel}`
+export function getSelectedFileName(filePath: string, separator = getDisplayPathSeparator()) {
+  const lastSlash = separator === '\\'
+    ? Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
+    : filePath.lastIndexOf('/')
+  return filePath.slice(lastSlash + 1)
+}
+
+export function buildDisplayItemPath(
+  item: { filePath: string; fileName: string; fileExtension?: string },
+  separator = getDisplayPathSeparator(),
+) {
+  // On POSIX an actual backslash in a native absolute path is part of the name.
+  if (separator === '/' && item.filePath.startsWith('/')) {
+    return `${item.filePath.endsWith('/') ? item.filePath : item.filePath + '/'}${getItemFileName(item)}`
+  }
+
+  // Keep the two leading separators of Windows UNC/device paths when copying.
+  const networkPrefix = separator === '\\' && /^[\\/]{2}/.test(item.filePath) ? separator : ''
+  const normalizedDir = item.filePath.replace(/[\\/]+/g, separator).replace(/[\\/]+$/, '')
+  return `${networkPrefix}${normalizedDir}${separator}${getItemFileName(item)}`
 }

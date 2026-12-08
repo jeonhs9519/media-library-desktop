@@ -17,9 +17,9 @@ export default function ItemDetailDialogs({
     reviewForm,
     setReviewForm,
     handleReviewSave,
-    relinkModal,
-    setRelinkModal,
-    handleRelink,
+    pendingRelink,
+    setPendingRelink,
+    handleRelinkConfirm,
     relinkDuplicate,
     setRelinkDuplicate,
     relinkErrorOpen,
@@ -60,14 +60,26 @@ export default function ItemDetailDialogs({
         </div>
       </Modal>
 
-      <Modal open={relinkModal} onClose={() => setRelinkModal(false)} title={tr('detail.relink')}>
-        <p style={{ marginBottom: 16 }}>{tr('detail.relinkDescription')}</p>
+      <Modal
+        open={!!pendingRelink}
+        onClose={() => setPendingRelink(null)}
+        title={tr('detail.relinkNameChangedTitle')}
+      >
+        <p style={{ marginBottom: 12 }}>{tr('detail.relinkNameChangedMessage')}</p>
+        {pendingRelink && (
+          <dl style={{ margin: '0 0 16px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            <dt style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{tr('detail.relinkExistingFileName')}</dt>
+            <dd dir="auto" style={{ margin: '2px 0 10px' }}>{pendingRelink.existingFileName}</dd>
+            <dt style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{tr('detail.relinkSelectedFileName')}</dt>
+            <dd dir="auto" style={{ margin: '2px 0 0' }}>{pendingRelink.selectedFileName}</dd>
+          </dl>
+        )}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button className="btn-secondary" onClick={() => setRelinkModal(false)}>
+          <button className="btn-secondary" onClick={() => setPendingRelink(null)}>
             {tr('common.cancel')}
           </button>
-          <button className="btn-primary" onClick={handleRelink}>
-            {tr('detail.browse')}
+          <button className="btn-primary" onClick={handleRelinkConfirm}>
+            {tr('common.ok')}
           </button>
         </div>
       </Modal>

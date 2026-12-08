@@ -11,9 +11,9 @@ function isWebUrl(value: string): boolean {
 }
 
 export function registerFilesIPC() {
-  ipcMain.handle('file:open-dialog', async (_event, { filters }: { filters?: Electron.FileFilter[] } = {}) => {
+  ipcMain.handle('file:open-dialog', async (_event, { filters, singleSelection }: { filters?: Electron.FileFilter[]; singleSelection?: boolean } = {}) => {
     const result = await dialog.showOpenDialog({
-      properties: ['openFile', 'multiSelections'],
+      properties: singleSelection ? ['openFile'] : ['openFile', 'multiSelections'],
       filters: filters || [
         { name: 'Media Files', extensions: ['pdf', 'cbz', 'zip', 'mp4', 'mkv', 'avi', 'mov', 'webm', 'm4v'] },
         { name: 'All Files', extensions: ['*'] }

@@ -34,7 +34,7 @@ const api = {
     add: (data: any) => ipcRenderer.invoke('items:add', data),
     update: (id: number, fields: any) => ipcRenderer.invoke('items:update', { id, ...fields }),
     delete: (id: number) => ipcRenderer.invoke('items:delete', { id }),
-    relink: (id: number, newFilePath: string) => ipcRenderer.invoke('items:relink', { id, newFilePath }),
+    relink: (id: number, newFilePath: string, preview?: boolean) => ipcRenderer.invoke('items:relink', { id, newFilePath, preview }),
     countByFolderPrefix: (folderPath: string) => ipcRenderer.invoke('items:countByFolderPrefix', { folderPath }),
     bulkRelinkFolder: (fromFolder: string, toFolder: string) =>
       ipcRenderer.invoke('items:bulkRelinkFolder', { fromFolder, toFolder }),
@@ -105,7 +105,8 @@ const api = {
     clear: (playlistId?: number) => ipcRenderer.invoke('playlists:clear', { playlistId }),
   },
   file: {
-    openDialog: (filters?: Electron.FileFilter[]) => ipcRenderer.invoke('file:open-dialog', { filters }),
+    openDialog: (filters?: Electron.FileFilter[], singleSelection = false) =>
+      ipcRenderer.invoke('file:open-dialog', { filters, singleSelection }),
     openFolderDialog: () => ipcRenderer.invoke('file:open-folder-dialog'),
     checkExists: (filePath: string) => ipcRenderer.invoke('file:check-exists', { filePath }),
     readStat: (filePath: string) => ipcRenderer.invoke('file:read-stat', { filePath }),

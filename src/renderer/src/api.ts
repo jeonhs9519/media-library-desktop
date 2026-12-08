@@ -40,9 +40,10 @@ export const api: API = {
   items: {
     ...bridge.items,
     update: async (id, fields) => {
-      const item = await bridge.items.update(id, fields)
+      const result = await bridge.items.update(id, fields)
+      const item = fields.newFilePath ? result?.item : result
       if (item) publishLibraryUpdate({ id, fields, item })
-      return item
+      return result
     },
     delete: (id) => mutateThumbnail(id, () => bridge.items.delete(id)),
     moveToProfile: (id, profileId) => mutateThumbnail(id, () => bridge.items.moveToProfile(id, profileId)),

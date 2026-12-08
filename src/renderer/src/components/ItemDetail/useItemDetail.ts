@@ -3,7 +3,19 @@ import { api } from '../../api'
 import type { Item, Tag } from '../../types'
 import type { Translate } from '../../i18n'
 import type { ItemEditForm, UsedTag } from './types'
-import { buildDisplayItemPath, isReservedTagName } from './formatters'
+import { buildDisplayItemPath, getItemFileName, getSelectedFileName, isReservedTagName } from './formatters'
+
+function getEditForm(item?: Item | null): ItemEditForm {
+  return {
+    title: item?.title || '',
+    contentType: item?.contentType || 'other',
+    language: item?.language || 'unspecified',
+    author: item?.author || '',
+    memo: item?.memo || '',
+    sourceUrl: item?.sourceUrl || '',
+    watched: item?.watched === 1,
+  }
+}
 
 export function useItemDetail({
   itemId,
@@ -17,21 +29,19 @@ export function useItemDetail({
   const [item, setItem] = useState<Item | null>(null)
   const [usedTags, setUsedTags] = useState<UsedTag[]>([])
   const [editing, setEditing] = useState(false)
-  const [editForm, setEditForm] = useState<ItemEditForm>({
-    title: '',
-    contentType: 'other',
-    language: 'unspecified',
-    author: '',
-    memo: '',
-    sourceUrl: '',
-    watched: false,
-  })
+  const [editForm, setEditForm] = useState<ItemEditForm>(() => getEditForm())
   const [reviewModal, setReviewModal] = useState(false)
   const [reviewForm, setReviewForm] = useState({ rating: 0, comment: '' })
   const [thumbnail, setThumbnail] = useState<string | null>(null)
   const [newTagName, setNewTagName] = useState('')
   const [tagInputError, setTagInputError] = useState('')
-  const [relinkModal, setRelinkModal] = useState(false)
+  const [relinkBusy, setRelinkBusy] = useState(false)
+  const [draftFilePath, setDraftFilePath] = useState<string | null>(null)
+  const [pendingRelink, setPendingRelink] = useState<{
+    filePath: string
+    existingFileName: string
+    selectedFileName: string
+  } | null>(null)
   const [relinkDuplicate, setRelinkDuplicate] = useState<{
     targetPath: string
     duplicatePath: string
@@ -45,15 +55,7 @@ export function useItemDetail({
     const load = async () => {
       const data = await api.items.getById(itemId)
       setItem(data)
-      setEditForm({
-        title: data?.title || '',
-        contentType: data?.contentType || 'other',
-        language: data?.language || 'unspecified',
-        author: data?.author || '',
-        memo: data?.memo || '',
-        sourceUrl: data?.sourceUrl || '',
-        watched: data?.watched === 1,
-      })
+      setEditForm(getEditForm(data))
       if (data?.review) {
         setReviewForm({ rating: data.review.rating, comment: data.review.comment || '' })
       }
@@ -64,7 +66,13 @@ export function useItemDetail({
     api.tags.getUsageCounts().then(setUsedTags)
   }, [itemId])
 
-  const handleSave = async () => {
+  const handleToggleEditing = () => {
+    setDraftFilePath(null)
+    setEditForm(getEditForm(item))
+    setEditing(!editing)
+  }
+
+  const handleSave = () => runRelink(async () => {
     const normalizedForm = {
       ...editForm,
       title: editForm.title.trim(),
@@ -72,15 +80,19 @@ export function useItemDetail({
       memo: editForm.memo.trim(),
       sourceUrl: editForm.sourceUrl.trim(),
     }
-    await api.items.update(itemId, {
+    const result = await api.items.update(itemId, {
       ...normalizedForm,
       watched: editForm.watched ? 1 : 0,
+      ...(draftFilePath ? { newFilePath: draftFilePath } : {}),
     })
-    setEditForm(normalizedForm)
-    setEditing(false)
+    if (draftFilePath && !acceptRelinkResult(result, draftFilePath)) return
+
     const data = await api.items.getById(itemId)
     setItem(data)
-  }
+    setEditForm(normalizedForm)
+    setDraftFilePath(null)
+    setEditing(false)
+  })
 
   const handleDelete = () => {
     setDeleteConfirmOpen(true)
@@ -98,36 +110,63 @@ export function useItemDetail({
     }
   }
 
-  const handleRelink = async () => {
+  const showRelinkError = (message: string) => {
+    setRelinkErrorMessage(message)
+    setRelinkErrorOpen(true)
+  }
+
+  const acceptRelinkResult = (result: Awaited<ReturnType<typeof api.items.relink>>, newFilePath: string) => {
+    if (result?.ok === true) return true
+    if (result?.reason === 'duplicate') {
+      const duplicate = result.duplicate
+      setRelinkDuplicate({
+        targetPath: result.targetPath || newFilePath,
+        duplicatePath: duplicate ? buildDisplayItemPath(duplicate) : '',
+        duplicateTitle: duplicate?.title,
+      })
+    } else {
+      showRelinkError(String(result?.message || ''))
+    }
+    return false
+  }
+
+  const stageRelink = async (newFilePath: string) => {
+    const result = await api.items.relink(itemId, newFilePath, true)
+    if (acceptRelinkResult(result, newFilePath)) setDraftFilePath(newFilePath)
+  }
+
+  const runRelink = async (action: () => Promise<void>) => {
+    if (relinkBusy) return
+    setRelinkBusy(true)
     try {
-      const paths = await api.file.openDialog()
-      if (paths.length > 0) {
-        const result = await api.items.relink(itemId, paths[0])
-
-        if (result?.ok === false && result?.reason === 'duplicate') {
-          const dup = result.duplicate
-          const duplicatePath = dup ? buildDisplayItemPath(dup) : ''
-
-          setRelinkDuplicate({
-            targetPath: result.targetPath || paths[0],
-            duplicatePath,
-            duplicateTitle: dup?.title,
-          })
-        } else if (result?.ok === false) {
-          setRelinkErrorMessage(String(result?.message || ''))
-          setRelinkErrorOpen(true)
-        } else {
-          const data = await api.items.getById(itemId)
-          setItem(data)
-        }
-      }
-    } catch (error: any) {
-      setRelinkErrorMessage(String(error?.message || ''))
-      setRelinkErrorOpen(true)
+      await action()
+    } catch (error) {
+      showRelinkError(error instanceof Error ? error.message : String(error ?? ''))
     } finally {
-      setRelinkModal(false)
+      setRelinkBusy(false)
     }
   }
+
+  const handleRelink = () => runRelink(async () => {
+    if (!item || pendingRelink) return
+    const [newFilePath] = await api.file.openDialog(undefined, true)
+    if (!newFilePath) return
+
+    const existingFileName = draftFilePath ? getSelectedFileName(draftFilePath) : getItemFileName(item)
+    const selectedFileName = getSelectedFileName(newFilePath)
+    if (existingFileName !== selectedFileName) {
+      setPendingRelink({ filePath: newFilePath, existingFileName, selectedFileName })
+      return
+    }
+
+    await stageRelink(newFilePath)
+  })
+
+  const handleRelinkConfirm = () => runRelink(async () => {
+    if (!pendingRelink) return
+    setPendingRelink(null)
+    await stageRelink(pendingRelink.filePath)
+  })
 
   const handleAddTag = async () => {
     const trimmed = newTagName.trim()
@@ -183,7 +222,7 @@ export function useItemDetail({
   return {
     item,
     editing,
-    setEditing,
+    handleToggleEditing,
     editForm,
     setEditForm,
     thumbnail,
@@ -196,8 +235,10 @@ export function useItemDetail({
     setReviewModal,
     reviewForm,
     setReviewForm,
-    relinkModal,
-    setRelinkModal,
+    relinkBusy,
+    draftFilePath,
+    pendingRelink,
+    setPendingRelink,
     relinkDuplicate,
     setRelinkDuplicate,
     relinkErrorOpen,
@@ -211,6 +252,7 @@ export function useItemDetail({
     handleDelete,
     handleDeleteConfirm,
     handleRelink,
+    handleRelinkConfirm,
     handleAddTag,
     commitTagName,
     handleRemoveTag,
