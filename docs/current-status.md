@@ -1,6 +1,6 @@
 # Current Status
 
-Last updated: 2026-12-21
+Last updated: 2026-12-25
 
 이 문서는 현재 소스의 구현 상태를 기록합니다. `package.json` 버전은 `0.2.1`이며, 과거 DB 가져오기의 프로필 복원과 데이터 호환 처리를 개선했습니다. 이번 버전의 변경은 [v0.2.1 릴리즈 노트](release-notes/v0.2.1.md), 작업 이력은 [Changelog](changelog.md)에서 확인합니다. Windows ZIP 빌드·업로드 상태는 해당 태그의 GitHub Actions에서 확인합니다.
 
@@ -106,5 +106,5 @@ Last updated: 2026-12-21
 ## 데이터 위치와 후속 범위
 
 - 개발 앱은 프로젝트 루트, 배포 앱은 실행 파일 폴더의 `media-library.db`와 `.data/`를 사용합니다. 백업·이동은 앱을 종료한 뒤 함께 수행합니다.
-- 현재 소스는 Electron 기준 구현체입니다. 새 확장과 별도 Tauri 준비의 착수 순서는 [Next Task](next-task.md)와 [Backlog](backlog.md)에서 관리합니다.
+- 현재 소스는 Electron 기준 구현체입니다. GitHub 저장소 구성 검토, Tauri 데스크톱 재구축, 재구축 이후의 확장과 제품군 작업은 모두 미착수입니다. [전체 진행 순서](roadmap.md#전체-진행-순서) · [Next Task](next-task.md)
 - 2026-10-07 HEIC·RAW 사전 측정은 [별도 성능 기록](media-decoder-performance.md)에 보존합니다. 앱 통합 검증과 구분하며 위 최신 구현 검증의 날짜·건수를 갱신하지 않습니다.
